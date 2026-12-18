@@ -1,0 +1,52 @@
+# Secupipe selbst betreiben: docker compose up -d, dann http://localhost:8080 öffnen.
+# Das erste Konto, das Sie dort anlegen, verwaltet die Installation.
+#
+# Einstellungen (optional) in einer Datei .env neben dieser Datei, siehe .env.example.
+
+name: secupipe
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: secupipe
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-secupipe}
+      POSTGRES_DB: secupipe
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U secupipe -d secupipe"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  api:
+    image: ${SECUPIPE_API_IMAGE:-ghcr.io/costa-chown/secupipe-api:1}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SELF_HOSTED: "true"
+      DATABASE_URL: postgres://secupipe:${POSTGRES_PASSWORD:-secupipe}@db:5432/secupipe?sslmode=disable
+      APP_URL: ${SECUPIPE_URL:-http://localhost:${SECUPIPE_PORT:-8080}}
+      PUBLIC_API_URL: ${SECUPIPE_URL:-http://localhost:${SECUPIPE_PORT:-8080}}
+      ALLOWED_ORIGINS: ${SECUPIPE_URL:-http://localhost:${SECUPIPE_PORT:-8080}},http://localhost:${SECUPIPE_PORT:-8080},http://127.0.0.1:${SECUPIPE_PORT:-8080}
+      PUBLIC_ORIGINS: ${SECUPIPE_URL:-http://localhost:${SECUPIPE_PORT:-8080}}
+      # Neuprüfung aller SBOMs gegen OSV, EPSS, KEV und EUVD
+      SCAN_FREE: ${SECUPIPE_RESCAN:-1h}
+      # Alarme und Jira auch an Adressen im eigenen Netz
+      ALLOW_PRIVATE_TARGETS: "true"
+
+  web:
+    image: ${SECUPIPE_WEB_IMAGE:-ghcr.io/costa-chown/secupipe-web:1}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${SECUPIPE_BIND:-127.0.0.1}:${SECUPIPE_PORT:-8080}:8080"
+
+volumes:
+  db:

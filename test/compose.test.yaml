@@ -1,0 +1,20 @@
+# Prüft eine frische Installation aus einem Container heraus, gleich auf Linux, macOS und Windows:
+#
+#   docker compose -f compose.yaml -f test/compose.test.yaml run --rm smoke
+#
+# Danach aufräumen:  docker compose -f compose.yaml -f test/compose.test.yaml down -v
+services:
+  api:
+    environment:
+      ALLOWED_ORIGINS: http://web:8080
+  smoke:
+    image: alpine:3.22
+    depends_on:
+      web:
+        condition: service_started
+    environment:
+      BASE: http://web:8080
+    volumes:
+      - ./test/smoke.sh:/smoke.sh:ro
+    entrypoint: ["/bin/sh", "-c", "apk add --no-cache -q bash curl >/dev/null && bash /smoke.sh"]
+    profiles: [test]

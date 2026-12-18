@@ -1,0 +1,25 @@
+# Startet Secupipe mit den veröffentlichten Images und prüft eine frische Installation von außen.
+name: Selbstbetrieb testen
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  linux:
+    name: Docker Compose unter Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Starten und prüfen
+        run: docker compose -f compose.yaml -f test/compose.test.yaml run --rm smoke
+      - name: Protokoll bei Fehler
+        if: failure()
+        run: docker compose logs --no-color | tail -200
+      - name: Aufräumen
+        if: always()
+        run: docker compose -f compose.yaml -f test/compose.test.yaml down -v
